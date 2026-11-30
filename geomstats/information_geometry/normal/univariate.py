@@ -101,6 +101,24 @@ class UnivariateNormalMetric(CoordinatePullbackDiffeoMetric):
 
     This is the pullback of twice the metric of the Poincare upper half-plane
     by the diffeomorphism :math:`(mean, std) -> (mean / \sqrt{2}, std)`.
+
+    Points have shape ``(..., 2)`` and store the mean and standard deviation
+    in that order. For broadcastable input batches, ``dist`` returns one
+    Fisher–Rao distance per pair, with shape equal to the broadcast batch
+    shape. ``log(point, base_point)`` returns a tangent vector at each base
+    point, with shape equal to the broadcast batch shape followed by ``2``.
+
+    Examples
+    --------
+    >>> import geomstats.backend as gs
+    >>> from geomstats.information_geometry.normal import UnivariateNormalDistributions
+    >>> metric = UnivariateNormalDistributions().metric
+    >>> base_points = gs.array([[[0.0, 1.0]], [[1.0, 2.0]]])
+    >>> points = gs.array([[[0.0, 2.0], [1.0, 1.0], [2.0, 3.0]]])
+    >>> metric.dist(base_points, points).shape
+    (2, 3)
+    >>> metric.log(points, base_points).shape
+    (2, 3, 2)
     """
 
     def __init__(self, space):
