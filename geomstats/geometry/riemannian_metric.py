@@ -923,3 +923,210 @@ class ConstantMetricMatrixRiemannianMetric(
             base_point,
             out_shape=self._space.shape,
         )
+
+
+class MetricAtPoint:
+    """Geometry of a Riemannian metric at a distinguished point.
+
+    The operations are only defined at the distinguished point, so they do
+    not receive a base point. Operations that are not implemented raise a
+    ``NotImplementedError``.
+
+    Parameters
+    ----------
+    space : Manifold
+        Manifold.
+    point : array-like, shape=[*point_shape]
+        Distinguished point at which the geometry is known.
+    """
+
+    def __init__(self, space, point):
+        self._space = space
+        self.point = point
+
+    def inner_product(self, tangent_vec_a, tangent_vec_b):
+        """Compute the inner product at the distinguished point.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        tangent_vec_b : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+
+        Returns
+        -------
+        inner_product : array-like, shape=[...,]
+            Inner product.
+        """
+        raise NotImplementedError("The inner product is not implemented.")
+
+    def squared_norm(self, vector):
+        """Compute the squared norm of a vector at the distinguished point.
+
+        Parameters
+        ----------
+        vector : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+
+        Returns
+        -------
+        sq_norm : array-like, shape=[...,]
+            Squared norm.
+        """
+        return self.inner_product(vector, vector)
+
+    def norm(self, vector):
+        """Compute the norm of a vector at the distinguished point.
+
+        Parameters
+        ----------
+        vector : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+
+        Returns
+        -------
+        norm : array-like, shape=[...,]
+            Norm.
+        """
+        return gs.sqrt(self.squared_norm(vector))
+
+    def exp(self, tangent_vec):
+        """Compute the exponential map at the distinguished point.
+
+        Parameters
+        ----------
+        tangent_vec : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+
+        Returns
+        -------
+        exp : array-like, shape=[..., *point_shape]
+            Point on the manifold.
+        """
+        raise NotImplementedError("The exponential map is not implemented.")
+
+    def log(self, point):
+        """Compute the logarithm map at the distinguished point.
+
+        Parameters
+        ----------
+        point : array-like, shape=[..., *point_shape]
+            Point on the manifold.
+
+        Returns
+        -------
+        log : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        """
+        raise NotImplementedError("The logarithm map is not implemented.")
+
+    def squared_dist(self, point):
+        """Compute the squared distance from the distinguished point.
+
+        It is the squared norm of the logarithm map.
+
+        Parameters
+        ----------
+        point : array-like, shape=[..., *point_shape]
+            Point on the manifold.
+
+        Returns
+        -------
+        sq_dist : array-like, shape=[...,]
+            Squared distance between the distinguished point and the point.
+        """
+        return self.squared_norm(self.log(point))
+
+    def dist(self, point):
+        """Compute the distance from the distinguished point.
+
+        Parameters
+        ----------
+        point : array-like, shape=[..., *point_shape]
+            Point on the manifold.
+
+        Returns
+        -------
+        dist : array-like, shape=[...,]
+            Distance between the distinguished point and the point.
+        """
+        return gs.sqrt(self.squared_dist(point))
+
+    def curvature(self, tangent_vec_a, tangent_vec_b, tangent_vec_c):
+        r"""Compute the Riemann curvature map at the distinguished point.
+
+        For three tangent vectors :math:`X, Y, Z`, the curvature is
+        :math:`R(X, Y)Z = \nabla_{[X,Y]}Z - \nabla_X\nabla_Y Z
+        + \nabla_Y\nabla_X Z`.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        tangent_vec_b : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        tangent_vec_c : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+
+        Returns
+        -------
+        curvature : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        """
+        raise NotImplementedError("The curvature is not implemented.")
+
+    def curvature_derivative(
+        self, tangent_vec_a, tangent_vec_b, tangent_vec_c, tangent_vec_d
+    ):
+        r"""Compute the covariant derivative of the curvature at the point.
+
+        For four tangent vectors :math:`H, X, Y, Z`, it is
+        :math:`(\nabla_H R)(X, Y)Z`.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        tangent_vec_b : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        tangent_vec_c : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        tangent_vec_d : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+
+        Returns
+        -------
+        curvature_derivative : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        """
+        raise NotImplementedError(
+            "The covariant derivative of the curvature is not implemented."
+        )
+
+    def sectional_curvature(self, tangent_vec_a, tangent_vec_b):
+        """Compute the sectional curvature at the distinguished point.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+        tangent_vec_b : array-like, shape=[..., *point_shape]
+            Tangent vector at the distinguished point.
+
+        Returns
+        -------
+        sectional_curvature : array-like, shape=[...,]
+            Sectional curvature at the distinguished point.
+        """
+        raise NotImplementedError("The sectional curvature is not implemented.")
+
+    def injectivity_radius(self):
+        """Compute the injectivity radius at the distinguished point.
+
+        Returns
+        -------
+        radius : array-like, shape=[]
+            Injectivity radius.
+        """
+        raise NotImplementedError("The injectivity radius is not implemented.")

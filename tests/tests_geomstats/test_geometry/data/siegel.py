@@ -56,15 +56,6 @@ class SiegelMetricTestData(RiemannianMetricTestData):
     fail_for_not_implemented_errors = False
     fail_for_autodiff_exceptions = False
 
-    def tangent_vec_from_base_point_to_zero_vec_test_data(self):
-        return self.generate_vec_data()
-
-    def tangent_vec_from_base_point_to_zero_is_tangent_test_data(self):
-        return self.generate_random_data()
-
-    # def sectional_curvature_at_zero_vec_test_data(self):
-    #     return self.generate_vec_data()
-
 
 class Siegel2MetricTestData(TestData):
     def exp_test_data(self):
