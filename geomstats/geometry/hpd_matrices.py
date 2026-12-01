@@ -24,12 +24,18 @@ from geomstats.geometry.complex_matrices import (
 )
 from geomstats.geometry.general_linear import GeneralLinear
 from geomstats.geometry.hermitian_matrices import HermitianMatrices, expmh, powermh
+from geomstats.geometry.homogeneous_metric import RiemannianSymmetricMetric
+from geomstats.geometry.manifold import _get_default_dtype
 from geomstats.geometry.matrices import MatrixOperations
 from geomstats.geometry.pullback_metric import PullbackDiffeoMetric
-from geomstats.geometry.riemannian_metric import RiemannianMetric
-from geomstats.geometry.spd_matrices import SymMatrixLog, logmh
+from geomstats.geometry.riemannian_metric import MetricAtPoint, RiemannianMetric
+from geomstats.geometry.spd_matrices import (
+    CongruenceTransvection,
+    SymMatrixLog,
+    generalized_eigenvalues,
+    logmh,
+)
 from geomstats.integrator import integrate
-from geomstats.vectorization import repeat_out
 
 
 class HPDMatrices(VectorSpaceOpenSet):
@@ -42,11 +48,11 @@ class HPDMatrices(VectorSpaceOpenSet):
     """
 
     def __init__(self, n, equip=True):
+        self.n = n
         embedding_space = HermitianMatrices(n)
         super().__init__(
             dim=embedding_space.dim, embedding_space=embedding_space, equip=equip
         )
-        self.n = n
 
     @staticmethod
     def default_metric():
@@ -157,8 +163,176 @@ class HPDMatrices(VectorSpaceOpenSet):
         return MatrixOperations.mul(sqrt_base_point, tangent_vec_at_id, sqrt_base_point)
 
 
-class HPDAffineMetric(RiemannianMetric):
-    """Class for the affine-invariant metric on the HPD manifold."""
+class HPDAffineMetricAtIdentity(MetricAtPoint):
+    """Affine-invariant metric at the identity of the HPD manifold.
+
+    Parameters
+    ----------
+    space : HPDMatrices
+        Manifold.
+    """
+
+    def __init__(self, space):
+        super().__init__(
+            space,
+            point=gs.eye(space.n, dtype=_get_default_dtype(space.complex_repr)),
+        )
+
+    def inner_product(self, tangent_vec_a, tangent_vec_b):
+        """Compute the inner product at the identity.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+        tangent_vec_b : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+
+        Returns
+        -------
+        inner_product : array-like, shape=[...,]
+            Inner product.
+        """
+        return gs.real(MatrixOperations.trace_product(tangent_vec_a, tangent_vec_b))
+
+    def exp(self, tangent_vec):
+        r"""Compute the exponential map at the identity.
+
+        .. math::
+
+            \exp_I(V) = \operatorname{expm}(V)
+
+        Parameters
+        ----------
+        tangent_vec : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+
+        Returns
+        -------
+        exp : array-like, shape=[..., n, n]
+            HPD matrix.
+        """
+        return expmh(ComplexMatrixOperations.to_hermitian(tangent_vec))
+
+    def log(self, point):
+        r"""Compute the logarithm map at the identity.
+
+        .. math::
+
+            \log_I(P) = \operatorname{logm}(P)
+
+        Parameters
+        ----------
+        point : array-like, shape=[..., n, n]
+            HPD matrix.
+
+        Returns
+        -------
+        log : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+        """
+        return logmh(ComplexMatrixOperations.to_hermitian(point))
+
+    def squared_dist(self, point):
+        r"""Compute the squared distance from the identity.
+
+        Denoting by :math:`\lambda_i` the eigenvalues of the point,
+
+        .. math::
+
+            d(I, P)^2 = \sum_i \log(\lambda_i)^2
+
+        Parameters
+        ----------
+        point : array-like, shape=[..., n, n]
+            HPD matrix.
+
+        Returns
+        -------
+        sq_dist : array-like, shape=[...,]
+            Squared distance between the identity and the point.
+        """
+        eigvals = gs.linalg.eigvalsh(point)
+        return gs.sum(gs.log(eigvals) ** 2, axis=-1)
+
+    def sectional_curvature(self, tangent_vec_a, tangent_vec_b):
+        r"""Compute the sectional curvature at the identity.
+
+        .. math::
+
+            K(X, Y) = \frac{1}{4} \frac{\operatorname{tr}([X, Y]^2)}
+            {\|X\|^2 \|Y\|^2 - \langle X, Y \rangle^2}
+
+        The bracket of Hermitian matrices is skew-Hermitian, so the trace is
+        real and non-positive.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+        tangent_vec_b : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+
+        Returns
+        -------
+        sectional_curvature : array-like, shape=[...,]
+            Sectional curvature at the identity.
+        """
+        bracket = MatrixOperations.bracket(tangent_vec_a, tangent_vec_b)
+        numerator = gs.real(MatrixOperations.trace_product(bracket, bracket)) / 4
+        norm_a = self.squared_norm(tangent_vec_a)
+        norm_b = self.squared_norm(tangent_vec_b)
+        inner_ab = self.inner_product(tangent_vec_a, tangent_vec_b)
+        return gs.divide(
+            numerator, norm_a * norm_b - inner_ab**2, ignore_div_zero=True
+        )
+
+    def injectivity_radius(self):
+        """Compute the injectivity radius at the identity.
+
+        The HPD manifold is a Hadamard manifold, so the radius is infinite.
+
+        Returns
+        -------
+        radius : array-like, shape=[]
+            Injectivity radius.
+        """
+        return gs.array(math.inf)
+
+
+class HPDAffineMetric(RiemannianSymmetricMetric):
+    """Class for the affine-invariant metric on the HPD manifold.
+
+    The affine-invariant metric is the metric of a Riemannian symmetric
+    space. The geometry is only written at the identity, by
+    :class:`HPDAffineMetricAtIdentity`, and is moved to any other base point
+    by the congruence transvection sending that base point to the identity.
+    The inner product and the squared distance have closed forms that do not
+    build the transvections.
+
+    Parameters
+    ----------
+    space : HPDMatrices
+        Manifold.
+    """
+
+    def __init__(self, space):
+        super().__init__(space, at_reference=HPDAffineMetricAtIdentity(space))
+
+    def isometry_to_reference(self, base_point):
+        """Get the isometry sending a base point to the identity.
+
+        Parameters
+        ----------
+        base_point : array-like, shape=[..., n, n]
+            Base point.
+
+        Returns
+        -------
+        isometry : CongruenceTransvection
+            Transvection sending the base point to the identity.
+        """
+        return CongruenceTransvection(base_point)
 
     def inner_product(self, tangent_vec_a, tangent_vec_b, base_point):
         """Compute the affine-invariant inner-product.
@@ -186,124 +360,26 @@ class HPDAffineMetric(RiemannianMetric):
 
         return gs.real(MatrixOperations.trace_product(aux_a, aux_b))
 
-    def exp(self, tangent_vec, base_point):
-        """Compute the affine-invariant exponential map.
+    def squared_dist(self, point_a, point_b):
+        r"""Compute the affine-invariant squared distance.
 
-        Compute the Riemannian exponential at point base_point
-        of tangent vector tangent_vec wrt the metric defined in inner_product.
-        This gives a Hermitian positive definite matrix.
-
-        Parameters
-        ----------
-        tangent_vec : array-like, shape=[..., n, n]
-            Tangent vector at base point.
-        base_point : array-like, shape=[..., n, n]
-            Base point.
-
-        Returns
-        -------
-        exp : array-like, shape=[..., n, n]
-            Riemannian exponential.
-        """
-        sqrt_base_point, inv_sqrt_base_point = powermh(base_point, [1.0 / 2, -1.0 / 2])
-
-        tangent_vec_at_id = MatrixOperations.mul(
-            inv_sqrt_base_point, tangent_vec, inv_sqrt_base_point
-        )
-
-        tangent_vec_at_id = ComplexMatrixOperations.to_hermitian(tangent_vec_at_id)
-        exp_from_id = expmh(tangent_vec_at_id)
-
-        return MatrixOperations.mul(sqrt_base_point, exp_from_id, sqrt_base_point)
-
-    def log(self, point, base_point):
-        """Compute the affine-invariant logarithm map.
-
-        Compute the Riemannian logarithm at point base_point,
-        of point wrt the metric defined in inner_product.
-        This gives a tangent vector at point base_point.
+        Denoting by :math:`\lambda_i` the generalized eigenvalues of the pair
+        of points, the squared distance is :math:`\sum_i \log(\lambda_i)^2`.
 
         Parameters
         ----------
-        point : array-like, shape=[..., n, n]
+        point_a : array-like, shape=[..., n, n]
             Point.
-        base_point : array-like, shape=[..., n, n]
-            Base point.
+        point_b : array-like, shape=[..., n, n]
+            Point.
 
         Returns
         -------
-        log : array-like, shape=[..., n, n]
-            Riemannian logarithm of point at base_point.
+        squared_dist : array-like, shape=[...]
+            Riemannian squared distance.
         """
-        sqrt_base_point, inv_sqrt_base_point = powermh(base_point, [1.0 / 2, -1.0 / 2])
-        point_near_id = MatrixOperations.mul(inv_sqrt_base_point, point, inv_sqrt_base_point)
-
-        # TODO: only this differs
-        point_near_id = ComplexMatrixOperations.to_hermitian(point_near_id)
-
-        log_at_id = logmh(point_near_id)
-        return MatrixOperations.mul(sqrt_base_point, log_at_id, sqrt_base_point)
-
-    def parallel_transport(
-        self, tangent_vec, base_point, direction=None, end_point=None
-    ):
-        r"""Parallel transport of a tangent vector.
-
-        Closed-form solution for the parallel transport of a tangent vector
-        along the geodesic between two points `base_point` and `end_point`
-        or alternatively defined by :math:`t \mapsto exp_{(base\_point)}(
-        t*direction)`.
-        Denoting `tangent_vec_a` by `S`, `base_point` by `A`, and `end_point`
-        by `B` or `B = Exp_A(tangent_vec_b)` and :math:`E = (BA^{- 1})^{( 1
-        / 2)}`. Then the parallel transport to `B` is:
-
-        .. math::
-            S' = ESE^T
-
-        Parameters
-        ----------
-        tangent_vec : array-like, shape=[..., n, n]
-            Tangent vector at base point to be transported.
-        base_point : array-like, shape=[..., n, n]
-            Point on the manifold of HPD matrices. Point to transport from
-        direction : array-like, shape=[..., n, n]
-            Tangent vector at base point, initial speed of the geodesic along
-            which the parallel transport is computed. Unused if `end_point` is given.
-            Optional, default: None.
-        end_point : array-like, shape=[..., n, n]
-            Point on the manifold of HPD matrices. Point to transport to.
-            Optional, default: None.
-
-        Returns
-        -------
-        transported_tangent_vec: array-like, shape=[..., n, n]
-            Transported tangent vector at exp_(base_point)(tangent_vec_b).
-        """
-        if end_point is None:
-            end_point = self.exp(direction, base_point)
-        sqrt_bp, inv_sqrt_bp = powermh(base_point, [1.0 / 2, -1.0 / 2])
-        pdt = powermh(MatrixOperations.mul(inv_sqrt_bp, end_point, inv_sqrt_bp), 1.0 / 2)
-        congruence_mat = MatrixOperations.mul(sqrt_bp, pdt, inv_sqrt_bp)
-        return ComplexMatrixOperations.congruent(tangent_vec, congruence_mat)
-
-    def injectivity_radius(self, base_point=None):
-        """Radius of the largest ball where the exponential is injective.
-
-        Because of the negative curvature of this space, the injectivity radius
-        is infinite everywhere.
-
-        Parameters
-        ----------
-        base_point : array-like, shape=[..., n, n]
-            Point on the manifold.
-
-        Returns
-        -------
-        radius : array-like, shape=[...,]
-            Injectivity radius.
-        """
-        radius = gs.array(math.inf)
-        return repeat_out(self._space.point_ndim, radius, base_point)
+        gen_eigvals = generalized_eigenvalues(point_a, point_b)
+        return gs.sum(gs.log(gen_eigvals) ** 2, axis=-1)
 
 
 class HPDBuresWassersteinMetric(RiemannianMetric):

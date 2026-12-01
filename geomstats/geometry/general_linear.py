@@ -9,6 +9,28 @@ from geomstats.geometry.lie_group import MatrixLieGroup
 from geomstats.geometry.matrices import Matrices, MatricesMetric, MatrixOperations
 
 
+def congruence_by_self_adjoint(self_adjoint_mat, mat):
+    """Compute the congruence of a matrix by a self-adjoint matrix.
+
+    For a self-adjoint :math:`S`, i.e. symmetric for real matrices and
+    Hermitian for complex matrices, the congruence :math:`S M S^*` is
+    :math:`S M S`, so the adjoint is not computed.
+
+    Parameters
+    ----------
+    self_adjoint_mat : array-like, shape=[..., n, n]
+        Self-adjoint matrix.
+    mat : array-like, shape=[..., n, n]
+        Matrix.
+
+    Returns
+    -------
+    congruence : array-like, shape=[..., n, n]
+        Matrix :math:`S M S`.
+    """
+    return MatrixOperations.mul(self_adjoint_mat, mat, self_adjoint_mat)
+
+
 class GeneralLinear(MatrixLieGroup, VectorSpaceOpenSet):
     """Class for the general linear group GL(n) and its identity component.
 

@@ -3,26 +3,30 @@
 Lead authors: Yann Thanwerdas and Olivier Bisson.
 """
 
+import functools
 import math
 
 import geomstats.backend as gs
 from geomstats.algebra_utils import columnwise_scaling
 from geomstats.geometry.base import VectorSpaceOpenSet
 from geomstats.geometry.complex_matrices import ComplexMatrixOperations
-from geomstats.geometry.diffeo import Diffeo
-from geomstats.geometry.general_linear import GeneralLinear
+from geomstats.geometry.diffeo import Diffeo, LinearIsomorphism, PointedDiffeo
+from geomstats.geometry.general_linear import (
+    GeneralLinear,
+    congruence_by_self_adjoint,
+)
 from geomstats.geometry.hermitian_matrices import apply_func_to_eigvalsh, expmh, powermh
+from geomstats.geometry.homogeneous_metric import RiemannianSymmetricMetric
 from geomstats.geometry.matrices import MatricesMetric, MatrixOperations
 from geomstats.geometry.positive_lower_triangular_matrices import (
     InvariantPositiveLowerTriangularMatricesMetric,
     PositiveLowerTriangularMatrices,
 )
 from geomstats.geometry.pullback_metric import PullbackDiffeoMetric
-from geomstats.geometry.riemannian_metric import RiemannianMetric
+from geomstats.geometry.riemannian_metric import MetricAtPoint, RiemannianMetric
 from geomstats.geometry.scalar_product_metric import ScalarProductMetric
 from geomstats.geometry.symmetric_matrices import SymmetricMatrices
 from geomstats.integrator import integrate
-from geomstats.vectorization import repeat_out
 
 
 def logmh(mat):
@@ -98,7 +102,7 @@ def _aux_differential_power(power, tangent_vec, base_point):
 
 
 def generalized_eigenvalues(point_a, point_b):
-    """Compute the generalized eigenvalues of SPD matrix pair.
+    """Compute the generalized eigenvalues of SPD, or HPD, matrix pair.
 
     Steps (check section 7.2 of [GKC2023]_):
 
@@ -109,9 +113,9 @@ def generalized_eigenvalues(point_a, point_b):
     Parameters
     ----------
     point_a : array_like, shape=[..., n, n]
-        Symmetric positive definite matrix.
+        Symmetric, or Hermitian, positive definite matrix.
     point_b : array_like, shape=[..., n, n]
-        Symmetric positive definite matrix.
+        Symmetric, or Hermitian, positive definite matrix.
 
     Returns
     -------
@@ -129,7 +133,9 @@ def generalized_eigenvalues(point_a, point_b):
     scaled_b_eigvecs = columnwise_scaling(inv_sqrt_eigvals_b, eigvecs_b)
 
     point_a_scaled = MatrixOperations.mul(
-        gs.matrix_transpose(scaled_b_eigvecs), point_a, scaled_b_eigvecs
+        ComplexMatrixOperations.transconjugate(scaled_b_eigvecs),
+        point_a,
+        scaled_b_eigvecs,
     )
     return gs.linalg.eigvalsh(point_a_scaled)
 
@@ -468,6 +474,86 @@ class CholeskyMap(Diffeo):
         return mat1 + mat2
 
 
+class CongruenceTransvection(PointedDiffeo, LinearIsomorphism):
+    r"""Transvection of the SPD manifold sending an anchor to the identity.
+
+    Denoting the anchor by :math:`B`, the transvection is the congruence
+
+    .. math::
+
+        \phi_B(P) = B^{-1/2} P B^{-1/2}
+
+    along the affine-invariant geodesic from :math:`B` to the identity. It is
+    the restriction of a linear isomorphism of the symmetric matrices, so
+    its differential at any point is the same congruence. The same holds for
+    HPD matrices and Hermitian matrices.
+
+    Parameters
+    ----------
+    anchor : array-like, shape=[..., n, n]
+        SPD, or HPD, matrix sent to the identity.
+    """
+
+    def __init__(self, anchor):
+        PointedDiffeo.__init__(
+            self, anchor, gs.eye(anchor.shape[-1], dtype=anchor.dtype)
+        )
+        LinearIsomorphism.__init__(self, space_ndim=2)
+
+    @functools.cached_property
+    def _anchor_eigh(self):
+        """Eigendecomposition of :math:`B`."""
+        return gs.linalg.eigh(self.anchor)
+
+    def _anchor_power(self, power):
+        """Compute a power of :math:`B` from its eigendecomposition."""
+        eigvals, eigvecs = self._anchor_eigh
+        return MatrixOperations.mul(
+            eigvecs * eigvals[..., None, :] ** power,
+            ComplexMatrixOperations.transconjugate(eigvecs),
+        )
+
+    @functools.cached_property
+    def _sqrt_anchor(self):
+        """Compute :math:`B^{1/2}`."""
+        return self._anchor_power(1.0 / 2)
+
+    @functools.cached_property
+    def _inv_sqrt_anchor(self):
+        """Compute :math:`B^{-1/2}`."""
+        return self._anchor_power(-1.0 / 2)
+
+    def __call__(self, base_point):
+        """Send a point by the transvection.
+
+        Parameters
+        ----------
+        base_point : array-like, shape=[..., n, n]
+            SPD matrix.
+
+        Returns
+        -------
+        image_point : array-like, shape=[..., n, n]
+            Image of the point.
+        """
+        return congruence_by_self_adjoint(self._inv_sqrt_anchor, base_point)
+
+    def inverse(self, image_point):
+        """Send a point by the inverse transvection.
+
+        Parameters
+        ----------
+        image_point : array-like, shape=[..., n, n]
+            SPD matrix.
+
+        Returns
+        -------
+        base_point : array-like, shape=[..., n, n]
+            Preimage of the point.
+        """
+        return congruence_by_self_adjoint(self._sqrt_anchor, image_point)
+
+
 class SPDMatrices(VectorSpaceOpenSet):
     """Class for the manifold of symmetric positive definite (SPD) matrices.
 
@@ -480,12 +566,12 @@ class SPDMatrices(VectorSpaceOpenSet):
     """
 
     def __init__(self, n, equip=True):
+        self.n = n
         super().__init__(
             dim=int(n * (n + 1) / 2),
             embedding_space=SymmetricMatrices(n),
             equip=equip,
         )
-        self.n = n
 
     @staticmethod
     def default_metric():
@@ -586,14 +672,153 @@ class SPDMatrices(VectorSpaceOpenSet):
         return MatrixOperations.mul(sqrt_base_point, tangent_vec_at_id, sqrt_base_point)
 
 
-class SPDAffineMetric(RiemannianMetric):
-    """Class for the affine-invariant metric on the SPD manifold.
+class SPDAffineMetricAtIdentity(MetricAtPoint):
+    """Affine-invariant metric at the identity.
 
     Parameters
     ----------
-    power_affine : int
-        Power transformation of the classical SPD metric.
-        Optional, default: 1.
+    space : SPDMatrices
+        Manifold.
+    """
+
+    def __init__(self, space):
+        super().__init__(space, point=gs.eye(space.n))
+
+    def inner_product(self, tangent_vec_a, tangent_vec_b):
+        """Compute the inner product at the identity.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+        tangent_vec_b : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+
+        Returns
+        -------
+        inner_product : array-like, shape=[...,]
+            Inner product.
+        """
+        return MatrixOperations.trace_product(tangent_vec_a, tangent_vec_b)
+
+    def exp(self, tangent_vec):
+        r"""Compute the exponential map at the identity.
+
+        .. math::
+
+            \exp_I(V) = \operatorname{expm}(V)
+
+        Parameters
+        ----------
+        tangent_vec : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+
+        Returns
+        -------
+        exp : array-like, shape=[..., n, n]
+            SPD matrix.
+        """
+        return expmh(MatrixOperations.to_symmetric(tangent_vec))
+
+    def log(self, point):
+        r"""Compute the logarithm map at the identity.
+
+        .. math::
+
+            \log_I(P) = \operatorname{logm}(P)
+
+        Parameters
+        ----------
+        point : array-like, shape=[..., n, n]
+            SPD matrix.
+
+        Returns
+        -------
+        log : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+        """
+        return logmh(MatrixOperations.to_symmetric(point))
+
+    def squared_dist(self, point):
+        r"""Compute the squared distance from the identity.
+
+        Denoting by :math:`\lambda_i` the eigenvalues of the point,
+
+        .. math::
+
+            d(I, P)^2 = \sum_i \log(\lambda_i)^2
+
+        Parameters
+        ----------
+        point : array-like, shape=[..., n, n]
+            SPD matrix.
+
+        Returns
+        -------
+        sq_dist : array-like, shape=[...,]
+            Squared distance between the identity and the point.
+        """
+        eigvals = gs.linalg.eigvalsh(point)
+        return gs.sum(gs.log(eigvals) ** 2, axis=-1)
+
+    def sectional_curvature(self, tangent_vec_a, tangent_vec_b):
+        r"""Compute the sectional curvature at the identity.
+
+        .. math::
+
+            K(X, Y) = \frac{1}{4} \frac{\operatorname{tr}([X, Y]^2)}
+            {\|X\|^2 \|Y\|^2 - \langle X, Y \rangle^2}
+
+        It lies in :math:`[-1/2, 0]`.
+
+        Parameters
+        ----------
+        tangent_vec_a : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+        tangent_vec_b : array-like, shape=[..., n, n]
+            Tangent vector at the identity.
+
+        Returns
+        -------
+        sectional_curvature : array-like, shape=[...,]
+            Sectional curvature at the identity.
+        """
+        bracket = MatrixOperations.bracket(tangent_vec_a, tangent_vec_b)
+        numerator = MatrixOperations.trace_product(bracket, bracket) / 4
+        norm_a = self.squared_norm(tangent_vec_a)
+        norm_b = self.squared_norm(tangent_vec_b)
+        inner_ab = self.inner_product(tangent_vec_a, tangent_vec_b)
+        return gs.divide(
+            numerator, norm_a * norm_b - inner_ab**2, ignore_div_zero=True
+        )
+
+    def injectivity_radius(self):
+        """Compute the injectivity radius at the identity.
+
+        The SPD manifold is a Hadamard manifold, so the radius is infinite.
+
+        Returns
+        -------
+        radius : array-like, shape=[]
+            Injectivity radius.
+        """
+        return gs.array(math.inf)
+
+
+class SPDAffineMetric(RiemannianSymmetricMetric):
+    """Class for the affine-invariant metric on the SPD manifold.
+
+    The affine-invariant metric is the metric of a Riemannian symmetric
+    space. The geometry is only written at the identity, by
+    :class:`SPDAffineMetricAtIdentity`, and is moved to any other base point
+    by the congruence transvection sending that base point to the identity.
+    The inner product and the squared distance have closed forms that do not
+    build the transvections.
+
+    Parameters
+    ----------
+    space : SPDMatrices
+        Manifold.
 
     References
     ----------
@@ -601,6 +826,24 @@ class SPDAffineMetric(RiemannianMetric):
         SPD matrices? A principled continuum of metrics" Proc. of GSI,
         2019. https://arxiv.org/abs/1906.01349
     """
+
+    def __init__(self, space):
+        super().__init__(space, at_reference=SPDAffineMetricAtIdentity(space))
+
+    def isometry_to_reference(self, base_point):
+        """Get the isometry sending a base point to the identity.
+
+        Parameters
+        ----------
+        base_point : array-like, shape=[..., n, n]
+            Base point.
+
+        Returns
+        -------
+        isometry : CongruenceTransvection
+            Transvection sending the base point to the identity.
+        """
+        return CongruenceTransvection(base_point)
 
     def inner_product(self, tangent_vec_a, tangent_vec_b, base_point):
         """Compute the affine-invariant inner-product.
@@ -628,62 +871,6 @@ class SPDAffineMetric(RiemannianMetric):
 
         return MatrixOperations.trace_product(aux_a, aux_b)
 
-    def exp(self, tangent_vec, base_point):
-        """Compute the affine-invariant exponential map.
-
-        Compute the Riemannian exponential at point `base_point`
-        of tangent vector `tangent_vec` wrt the metric defined in inner_product.
-        This gives a symmetric positive definite matrix.
-
-        Parameters
-        ----------
-        tangent_vec : array-like, shape=[..., n, n]
-            Tangent vector at base point.
-        base_point : array-like, shape=[..., n, n]
-            Base point.
-
-        Returns
-        -------
-        exp : array-like, shape=[..., n, n]
-            Riemannian exponential.
-        """
-        sqrt_base_point, inv_sqrt_base_point = powermh(base_point, [1.0 / 2, -1.0 / 2])
-
-        tangent_vec_at_id = MatrixOperations.mul(
-            inv_sqrt_base_point, tangent_vec, inv_sqrt_base_point
-        )
-
-        tangent_vec_at_id = MatrixOperations.to_symmetric(tangent_vec_at_id)
-        exp_from_id = expmh(tangent_vec_at_id)
-
-        return MatrixOperations.mul(sqrt_base_point, exp_from_id, sqrt_base_point)
-
-    def log(self, point, base_point):
-        """Compute the affine-invariant logarithm map.
-
-        Compute the Riemannian logarithm at point `base_point`,
-        of point wrt the metric defined in inner_product.
-        This gives a tangent vector at point `base_point`.
-
-        Parameters
-        ----------
-        point : array-like, shape=[..., n, n]
-            Point.
-        base_point : array-like, shape=[..., n, n]
-            Base point.
-
-        Returns
-        -------
-        log : array-like, shape=[..., n, n]
-            Riemannian logarithm of point at `base_point`.
-        """
-        sqrt_base_point, inv_sqrt_base_point = powermh(base_point, [1.0 / 2, -1.0 / 2])
-        point_near_id = MatrixOperations.mul(inv_sqrt_base_point, point, inv_sqrt_base_point)
-        point_near_id = MatrixOperations.to_symmetric(point_near_id)
-
-        log_at_id = logmh(point_near_id)
-        return MatrixOperations.mul(sqrt_base_point, log_at_id, sqrt_base_point)
-
     def squared_dist(self, point_a, point_b):
         """Compute the Affine Invariant squared distance.
 
@@ -703,68 +890,6 @@ class SPDAffineMetric(RiemannianMetric):
         """
         gen_eigvals = generalized_eigenvalues(point_a, point_b)
         return gs.sum(gs.log(gen_eigvals) ** 2, axis=-1)
-
-    def parallel_transport(
-        self, tangent_vec, base_point, direction=None, end_point=None
-    ):
-        r"""Parallel transport of a tangent vector.
-
-        Closed-form solution for the parallel transport of a tangent vector
-        along the geodesic between two points `base_point` and `end_point`
-        or alternatively defined by :math:`t \mapsto exp_{(base\_point)}(
-        t*direction)`.
-        Denoting `tangent_vec_a` by `S`, `base_point` by `A`, and `end_point`
-        by `B` or `B = Exp_A(tangent_vec_b)` and :math:`E = (BA^{- 1})^{( 1
-        / 2)}`. Then the parallel transport to `B` is:
-
-        .. math::
-            S' = ESE^T
-
-        Parameters
-        ----------
-        tangent_vec : array-like, shape=[..., n, n]
-            Tangent vector at base point to be transported.
-        base_point : array-like, shape=[..., n, n]
-            Point on the manifold of SPD matrices. Point to transport from
-        direction : array-like, shape=[..., n, n]
-            Tangent vector at base point, initial speed of the geodesic along
-            which the parallel transport is computed. Unused if `end_point` is given.
-            Optional, default: None.
-        end_point : array-like, shape=[..., n, n]
-            Point on the manifold of SPD matrices. Point to transport to.
-            Optional, default: None.
-
-        Returns
-        -------
-        transported_tangent_vec: array-like, shape=[..., n, n]
-            Transported tangent vector at `exp_(base_point)(tangent_vec_b)`.
-        """
-        if end_point is None:
-            end_point = self.exp(direction, base_point)
-        # compute B^1/2(B^-1/2 A B^-1/2)B^-1/2 instead of sqrtm(AB^-1)
-        sqrt_bp, inv_sqrt_bp = powermh(base_point, [1.0 / 2, -1.0 / 2])
-        pdt = powermh(MatrixOperations.mul(inv_sqrt_bp, end_point, inv_sqrt_bp), 1.0 / 2)
-        congruence_mat = MatrixOperations.mul(sqrt_bp, pdt, inv_sqrt_bp)
-        return MatrixOperations.congruent(tangent_vec, congruence_mat)
-
-    def injectivity_radius(self, base_point=None):
-        """Radius of the largest ball where the exponential is injective.
-
-        Because of the negative curvature of this space, the injectivity radius
-        is infinite everywhere.
-
-        Parameters
-        ----------
-        base_point : array-like, shape=[..., n, n]
-            Point on the manifold.
-
-        Returns
-        -------
-        radius : array-like, shape=[...,]
-            Injectivity radius.
-        """
-        radius = gs.array(math.inf)
-        return repeat_out(self._space.point_ndim, radius, base_point)
 
     def flat(self, tangent_vec, base_point):
         """Map a tangent vector to a covector under the Frobenius pairing.
