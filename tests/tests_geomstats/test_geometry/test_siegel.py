@@ -5,7 +5,7 @@ import pytest
 from geomstats.geometry.siegel import Siegel, SiegelMetric
 from geomstats.test.parametrizers import DataBasedParametrizer
 from geomstats.test_cases.geometry.base import VectorSpaceOpenSetTestCase
-from geomstats.test_cases.geometry.siegel import SiegelMetricTestCase
+from geomstats.test_cases.geometry.riemannian_metric import RiemannianMetricTestCase
 
 from .data.base import VectorSpaceOpenSetTestData
 from .data.siegel import (
@@ -50,19 +50,19 @@ def equipped_spaces(request):
 
 
 @pytest.mark.usefixtures("equipped_spaces")
-class TestSiegelMetric(SiegelMetricTestCase, metaclass=DataBasedParametrizer):
+class TestSiegelMetric(RiemannianMetricTestCase, metaclass=DataBasedParametrizer):
     testing_data = SiegelMetricTestData()
 
 
 @pytest.mark.smoke
-class TestSiegel2Metric(SiegelMetricTestCase, metaclass=DataBasedParametrizer):
+class TestSiegel2Metric(RiemannianMetricTestCase, metaclass=DataBasedParametrizer):
     space = Siegel(2, equip=False)
     space.equip_with_metric(SiegelMetric)
     testing_data = Siegel2MetricTestData()
 
 
 @pytest.mark.smoke
-class TestSiegel3Metric(SiegelMetricTestCase, metaclass=DataBasedParametrizer):
+class TestSiegel3Metric(RiemannianMetricTestCase, metaclass=DataBasedParametrizer):
     space = Siegel(3, equip=False)
     space.equip_with_metric(SiegelMetric)
     testing_data = Siegel3MetricTestData()
