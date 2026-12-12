@@ -32,6 +32,29 @@ class PoincareBall2TestData(TestData):
         data = [dict(point=gs.array([1.2, 0.5]))]
         return self.generate_tests(data)
 
+    def projection_test_data(self):
+        data = [
+            dict(
+                point=gs.array([-2.0, 0.0]),
+                expected=gs.array([-(1 - gs.atol), 0.0]),
+            ),
+            dict(
+                point=gs.array(
+                    [[0.5, 0.5], [-0.5, 0.0], [0.0, 0.0], [2.0, 0.0], [-0.6, -0.8]]
+                ),
+                expected=gs.array(
+                    [
+                        [0.5, 0.5],
+                        [-0.5, 0.0],
+                        [0.0, 0.0],
+                        [1 - gs.atol, 0.0],
+                        [-0.6 * (1 - gs.atol), -0.8 * (1 - gs.atol)],
+                    ]
+                ),
+            ),
+        ]
+        return self.generate_tests(data)
+
 
 class PoincareBall2MetricTestData(TestData):
     def log_test_data(self):
