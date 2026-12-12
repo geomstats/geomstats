@@ -244,7 +244,7 @@ class _SpecialEuclideanMatrices(MatrixLieGroup, LevelSet):
         projected : array-like, shape=[..., n + 1, n + 1]
             Rotation-translation matrix in homogeneous representation.
         """
-        if gs.any(self.belongs(point)):
+        if gs.all(self.belongs(point)):
             # otherwise, there will be problems with autodiff
             return gs.copy(point)
 
