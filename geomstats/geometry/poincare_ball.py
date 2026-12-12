@@ -125,9 +125,11 @@ class PoincareBall(_Hyperbolic, VectorSpaceOpenSet):
             Point projected on the ball.
         """
         l2_norm = _norm(point)
-        if gs.any(l2_norm >= 1 - gs.atol):
-            projected_point = scalarvecmul(1.0 / l2_norm, point * (1 - gs.atol))
-            return -gs.maximum(-projected_point, -point)
+        outside = l2_norm >= 1 - gs.atol
+        if gs.any(outside):
+            safe_norm = gs.where(outside, l2_norm, 1.0)
+            projected_point = scalarvecmul((1 - gs.atol) / safe_norm, point)
+            return gs.where(outside[..., None], projected_point, point)
 
         return gs.copy(point)
 
