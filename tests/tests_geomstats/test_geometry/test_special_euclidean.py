@@ -9,6 +9,7 @@ from geomstats.geometry.special_euclidean import (
     _SpecialEuclideanMatrices,
 )
 from geomstats.test.parametrizers import DataBasedParametrizer
+from geomstats.test.test_case import torch_only
 from geomstats.test_cases.geometry.base import LevelSetTestCase
 from geomstats.test_cases.geometry.invariant_metric import InvariantMetricMatrixTestCase
 from geomstats.test_cases.geometry.lie_algebra import MatrixLieAlgebraTestCase
@@ -156,3 +157,21 @@ class TestMatricesMetric(MatricesMetricTestCase, metaclass=DataBasedParametrizer
     n = random.randint(2, 5)
     space = SpecialEuclideanMatricesLieAlgebra(n=n, equip=True)
     testing_data = MatricesMetricTestData()
+
+
+@torch_only
+@pytest.mark.parametrize("n", [2, 3])
+def test_projection_mixed_batch_gradient_is_finite(n):
+    """Matrices of a mixed batch that already belong get finite gradients."""
+    import torch
+
+    space = SpecialEuclidean(n, point_type="matrix", equip=False)
+    scaled = torch.diag(torch.arange(2.0, n + 3.0, dtype=torch.float64))
+    scaled[-1, -1] = 1.0
+    valid = torch.eye(n + 1, dtype=torch.float64)
+    batch = torch.stack([valid, scaled]).requires_grad_()
+    weights = torch.arange(batch.numel(), dtype=batch.dtype).reshape_as(batch)
+
+    (space.projection(batch) * weights).sum().backward()
+
+    assert torch.isfinite(batch.grad).all()

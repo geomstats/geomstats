@@ -244,14 +244,30 @@ class _SpecialEuclideanMatrices(MatrixLieGroup, LevelSet):
         projected : array-like, shape=[..., n + 1, n + 1]
             Rotation-translation matrix in homogeneous representation.
         """
-        if gs.all(self.belongs(point)):
+        belongs = self.belongs(point)
+        if gs.all(belongs):
             # otherwise, there will be problems with autodiff
             return gs.copy(point)
 
         n = self.n
-        projected_rot = self.rotations.projection(point[..., :n, :n])
-        translation = point[..., :n, -1]
-        return homogeneous_representation(projected_rot, translation)
+        if not gs.any(belongs):
+            projected_rot = self.rotations.projection(point[..., :n, :n])
+            translation = point[..., :n, -1]
+            return homogeneous_representation(projected_rot, translation)
+
+        # mixed batch: keep the matrices that already belong unchanged. They are
+        # swapped for a fixed matrix with distinct singular values before the
+        # projection, so that autodiff through the SVD stays finite for them.
+        mask = belongs[..., None, None]
+        safe = gs.eye(n + 1, dtype=point.dtype) * gs.cast(
+            gs.arange(1, n + 2), point.dtype
+        ) + gs.zeros_like(point)
+        safe_point = gs.where(mask, safe, point)
+        projected = homogeneous_representation(
+            self.rotations.projection(safe_point[..., :n, :n]),
+            safe_point[..., :n, -1],
+        )
+        return gs.where(mask, point, projected)
 
 
 class _SpecialEuclideanVectors(LieGroup):
