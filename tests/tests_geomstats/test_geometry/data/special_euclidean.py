@@ -92,6 +92,24 @@ class SpecialEuclideanMatrices2TestData(TestData):
         ]
         return self.generate_tests(data)
 
+    def projection_test_data(self):
+        point = group_useful_matrix(gs.pi / 3)
+        scaled_rotation = gs.array(
+            [
+                [2 * gs.cos(gs.pi / 3), -2 * gs.sin(gs.pi / 3), 2.0],
+                [2 * gs.sin(gs.pi / 3), 2 * gs.cos(gs.pi / 3), 3.0],
+                [0.0, 0.0, 1.0],
+            ]
+        )
+        data = [
+            dict(point=scaled_rotation, expected=point),
+            dict(
+                point=gs.stack([point, scaled_rotation]),
+                expected=gs.stack([point, point]),
+            ),
+        ]
+        return self.generate_tests(data)
+
 
 class SpecialEuclideanVectorsTestData(ProjectionMixinsTestData, LieGroupTestData):
     fail_for_not_implemented_errors = False
