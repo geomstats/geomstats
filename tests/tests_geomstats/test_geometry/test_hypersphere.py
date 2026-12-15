@@ -72,6 +72,17 @@ class TestHypersphere(LevelSetTestCase, metaclass=DataBasedParametrizer):
 
 
 @pytest.mark.smoke
+def test_dist_near_coincident_and_antipodal_points():
+    sphere = Hypersphere(2)
+    angle = 1e-10
+    base_point = gs.array([1.0, 0.0, 0.0])
+    points = sphere.projection(gs.array([[1.0, angle, 0.0], [-1.0, angle, 0.0]]))
+    result = sphere.metric.dist(base_point, points)
+    expected = gs.array([angle, gs.pi - angle])
+    assert gs.allclose(result, expected, atol=1e-14, rtol=0.0)
+
+
+@pytest.mark.smoke
 class TestHypersphere2Metric(
     RiemannianMetricTestCase, metaclass=DataBasedParametrizer
 ):

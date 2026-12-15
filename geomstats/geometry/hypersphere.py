@@ -586,12 +586,15 @@ class HypersphereMetric(RiemannianMetric):
         embedding_metric = self._space.embedding_space.metric
         norm_a = embedding_metric.norm(point_a)
         norm_b = embedding_metric.norm(point_b)
-        inner_prod = embedding_metric.inner_product(point_a, point_b)
+        unit_a = point_a / norm_a[..., None]
+        unit_b = point_b / norm_b[..., None]
 
-        cos_angle = inner_prod / (norm_a * norm_b)
-        cos_angle = gs.clip(cos_angle, -1, 1)
-
-        return gs.arccos(cos_angle)
+        # The half-angle formula retains small separations even when the
+        # normalized inner product rounds to 1 or -1.
+        return 2 * gs.arctan2(
+            embedding_metric.norm(unit_a - unit_b),
+            embedding_metric.norm(unit_a + unit_b),
+        )
 
     def squared_dist(self, point_a, point_b):
         """Squared geodesic distance between two points.
