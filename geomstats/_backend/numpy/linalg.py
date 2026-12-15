@@ -93,7 +93,7 @@ def solve_sylvester(a, b, q, tol=atol):
     """
     if (
         a.shape == b.shape
-        and _np.allclose(a, b, atol=tol)
+        and _np.allclose(a, b, atol=tol, rtol=0.0)
         and _np.all(_np.abs(a - _np.conj(_np.matrix_transpose(a))) < tol)
     ):
         eigvals, eigvecs = _np.linalg.eigh(a)
