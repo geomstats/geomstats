@@ -11,7 +11,7 @@ from math import log
 from scipy.special import gammaln
 from sklearn.base import BaseEstimator
 from sklearn.decomposition._base import _BasePCA
-from sklearn.utils.extmath import stable_cumsum, svd_flip
+from sklearn.utils.extmath import svd_flip
 
 import geomstats.backend as gs
 from geomstats._logging import warn_max_iterations
@@ -345,7 +345,7 @@ class TangentPCA(_BasePCA):
         elif 0 < n_components < 1.0:
             # number of components for which the cumulated explained
             # variance percentage is superior to the desired threshold
-            ratio_cumsum = stable_cumsum(explained_variance_ratio_)
+            ratio_cumsum = gs.cumsum(explained_variance_ratio_)
             n_components = gs.searchsorted(ratio_cumsum, n_components) + 1
 
         # Compute noise covariance using Probabilistic PCA model
