@@ -27,7 +27,7 @@ class GroupGradientDescent(BaseGradientDescent):
 
         Parameters
         ----------
-        group : LieGroup
+        space : LieGroup
             Instance of the class LieGroup.
         points : array-like, shape=[n_samples, dim, dim]
             Input points lying in the Lie Group.
