@@ -191,11 +191,11 @@ class RiemannianMeanShift(ClusterMixin, BaseEstimator):
         return self
 
     def predict(self, X):
-        """Predict the closest cluster each point in `points` belongs to.
+        """Predict the closest cluster each point in `X` belongs to.
 
         Parameters
         ----------
-        points : array-like, shape=[n_samples, n_features]
+        X : array-like, shape=[n_samples, n_features]
             Clusters of points.
         """
         if self.cluster_centers_ is None:

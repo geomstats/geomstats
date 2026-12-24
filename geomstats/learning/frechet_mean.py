@@ -580,9 +580,6 @@ class CircleMean(BaseEstimator):
             Training input samples.
         y : None
             Target values. Ignored.
-        weights : array-like, shape=[n_samples,]
-            Weights associated to the samples.
-            Optional, default: None, in which case it is equally weighted.
 
         Returns
         -------

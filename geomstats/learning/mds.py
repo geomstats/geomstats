@@ -23,8 +23,8 @@ def pairwise_dists(points, dist_fnc):
     ----------
     points : array-like, shape=[n_samples, dim]
         Set of points in the manifold.
-    space : Manifold or PointSet
-
+    dist_fnc : callable
+        Function returning the distance between a point and a set of points.
 
     Returns
     -------
