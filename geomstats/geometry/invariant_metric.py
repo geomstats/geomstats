@@ -164,6 +164,9 @@ class _InvariantMetricMatrix(RiemannianMetric):
     def inner_product_at_identity(self, tangent_vec_a, tangent_vec_b):
         """Compute inner product at tangent space at identity.
 
+        When the group defines a Lie algebra, ``metric_mat_at_identity``
+        specifies the metric in the Frobenius-normalized Lie algebra basis.
+
         Parameters
         ----------
         tangent_vec_a : array-like, shape=[..., n, n]
@@ -176,11 +179,19 @@ class _InvariantMetricMatrix(RiemannianMetric):
         inner_prod : array-like, shape=[...]
             Inner-product of the two tangent vectors.
         """
-        tan_b = tangent_vec_b
-        metric_mat = self.metric_mat_at_identity
-        if MatrixOperations.is_diagonal(metric_mat) and self._space.lie_algebra is not None:
-            tan_b = tangent_vec_b * self.reshaped_metric_matrix
-        return MatrixOperations.frobenius_product(tangent_vec_a, tan_b)
+        if self._space.lie_algebra is None:
+            return MatrixOperations.frobenius_product(tangent_vec_a, tangent_vec_b)
+
+        basis = self._space.lie_algebra.basis
+        basis_norms = gs.sqrt(MatrixOperations.frobenius_product(basis, basis))
+        vec_a = (
+            self._space.lie_algebra.basis_representation(tangent_vec_a) * basis_norms
+        )
+        vec_b = (
+            self._space.lie_algebra.basis_representation(tangent_vec_b) * basis_norms
+        )
+        metric_mat = gs.cast(self.metric_mat_at_identity, vec_b.dtype)
+        return gs.einsum("...i,ij,...j->...", vec_a, metric_mat, vec_b)
 
     def inner_product(self, tangent_vec_a, tangent_vec_b, base_point=None):
         """Compute inner product of two vectors in tangent space at base point.
@@ -262,17 +273,18 @@ class _InvariantMetricMatrix(RiemannianMetric):
                        Geonger International Publishing, 2020.
                        https://doi.org/10.1007/978-3-030-46040-2.
         """
-        basis = self.normal_basis(self._space.lie_algebra.basis)
-        return -gs.einsum(
-            "i...,ijk->...jk",
-            gs.array(
-                [
-                    self.structure_constant(tan, tangent_vec_a, tangent_vec_b)
-                    for tan in basis
-                ]
-            ),
-            gs.array(basis),
+        basis = self._space.lie_algebra.basis
+        gram_matrix = self.inner_product_at_identity(basis[:, None], basis[None, :])
+        structure_constants = gs.stack(
+            [
+                self.structure_constant(tangent_vec_a, tan, tangent_vec_b)
+                for tan in basis
+            ],
+            axis=-1,
         )
+        gram_matrix = gs.cast(gram_matrix, structure_constants.dtype)
+        coords = gs.linalg.solve(gram_matrix, structure_constants)
+        return gs.einsum("...i,ijk->...jk", coords, basis)
 
     def connection_at_identity(self, tangent_vec_a, tangent_vec_b):
         r"""Compute the Levi-Civita connection at identity.
@@ -804,20 +816,12 @@ class _InvariantMetricMatrix(RiemannianMetric):
             480–98. https://doi.org/10.2991/jnmp.2004.11.4.5.
         """
         sign = 1.0 if self.left else -1.0
-        basis = self.normal_basis(self._space.lie_algebra.basis)
 
         point = state[..., 0, :, :]
         vector = state[..., 1, :, :]
 
         velocity = self._space.tangent_translation_map(point, left=self.left)(vector)
-        coefficients = gs.stack(
-            [
-                self.structure_constant(vector, basis_vector, vector)
-                for basis_vector in basis
-            ],
-            axis=-1,
-        )
-        acceleration = gs.einsum("...i,ijk->...jk", coefficients, basis)
+        acceleration = self.dual_adjoint(vector, vector)
         return gs.stack([velocity, sign * acceleration], axis=-3)
 
 
