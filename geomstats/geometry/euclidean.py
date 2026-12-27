@@ -268,7 +268,7 @@ class CanonicalEuclideanMetric(EuclideanMetric):
         sq_norm : array-like, shape=[...,]
             Squared norm.
         """
-        sq_norm = gs.linalg.vector_norm(vector, axis=-1) ** 2
+        sq_norm = gs.vecdot(vector, vector)
         return repeat_out(self._space.point_ndim, sq_norm, vector, base_point)
 
     def norm(self, vector, base_point=None):

@@ -1025,7 +1025,7 @@ class MatricesMetric(MatricesEuclideanMetric):
         sq_norm : array-like, shape=[...,]
             Squared norm.
         """
-        sq_norm = gs.linalg.matrix_norm(vector) ** 2
+        sq_norm = MatrixOperations.frobenius_product(vector, vector)
         return repeat_out(self._space.point_ndim, sq_norm, vector, base_point)
 
     def norm(self, vector, base_point=None):

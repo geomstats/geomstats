@@ -15,6 +15,7 @@ from geomstats.geometry.hypersphere import (
     VonMisesFisher,
 )
 from geomstats.test.parametrizers import DataBasedParametrizer
+from geomstats.test.test_case import assert_allclose, autodiff_only
 from geomstats.test_cases.geometry.base import (
     DiffeomorphicManifoldTestCase,
     LevelSetTestCase,
@@ -307,3 +308,17 @@ class TestHypersphereRiemannianNormalFrechetMean(
     HypersphereRiemannianNormalTestCase, metaclass=DataBasedParametrizer
 ):
     testing_data = HypersphereRiemannianNormalFrechetMeanTestData()
+
+
+@autodiff_only
+def test_exp_jacobian_at_zero():
+    """Check the differential of exp at zero is the tangent projection."""
+    space = Hypersphere(2)
+    base_point = gs.array([0.6, 0.0, 0.8])
+
+    jacobian = gs.autodiff.jacobian(
+        lambda tangent_vec: space.metric.exp(tangent_vec, base_point)
+    )(gs.zeros(3))
+
+    expected = gs.eye(3) - gs.outer(base_point, base_point)
+    assert_allclose(jacobian, expected)

@@ -17,6 +17,7 @@ from geomstats.geometry.skew_symmetric_matrices import SkewSymmetricMatrices
 from geomstats.geometry.spd_matrices import SPDMatrices
 from geomstats.geometry.symmetric_matrices import SymmetricMatrices
 from geomstats.test.parametrizers import DataBasedParametrizer
+from geomstats.test.test_case import assert_allclose, autodiff_only
 from geomstats.test_cases.geometry.diffeo import DiffeoTestCase
 from geomstats.test_cases.geometry.matrices import (
     MatricesMetricTestCase,
@@ -183,3 +184,16 @@ class TestMatricesDiagMetric(MatricesMetricTestCase, metaclass=DataBasedParametr
             gs.sum(cotangent_vec * tangent_vec_b, axis=(-2, -1)),
             metric.inner_product(tangent_vec_a, tangent_vec_b),
         )
+
+
+@autodiff_only
+def test_squared_dist_gradient_at_same_point():
+    """Check the squared distance is differentiable where it vanishes."""
+    space = Matrices(2, 3)
+    point = gs.array([[1.0, -2.0, 0.5], [0.0, 3.0, -1.0]])
+
+    _, grad = gs.autodiff.value_and_grad(
+        lambda point_: space.metric.squared_dist(point_, point), point_ndims=2
+    )(point)
+
+    assert_allclose(grad, gs.zeros((2, 3)))
