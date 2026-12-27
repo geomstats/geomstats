@@ -17,6 +17,7 @@ from geomstats.learning.kmeans import RiemannianKMeans
 logger = logging.getLogger(__name__)
 
 PDF_TOL = 1e-6
+PDF_UNDERFLOW = 1e-300
 SUM_CHECK_PDF = 1e-4
 MIN_VAR_INIT = 1e-3
 
@@ -408,10 +409,10 @@ class RiemannianEM(TransformerMixin, ClusterMixin, BaseEstimator):
             )
 
         num_normalized_pdf = gs.einsum("j,...j->...j", self.mixture_coefficients_, pdf)
-        valid_pdf_condition = gs.amin(gs.sum(num_normalized_pdf, -1))
+        underflow = gs.sum(num_normalized_pdf, -1) <= PDF_UNDERFLOW
 
-        if valid_pdf_condition <= PDF_TOL:
-            num_normalized_pdf[gs.sum(num_normalized_pdf, -1) <= PDF_TOL] = 1
+        if gs.any(underflow):
+            num_normalized_pdf[underflow] = 1
 
         sum_pdf = gs.sum(num_normalized_pdf, -1)
         posterior_probabilities = scalarvecmul(1 / sum_pdf, num_normalized_pdf)

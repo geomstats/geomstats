@@ -144,3 +144,24 @@ def test_weighted_pdf_integrates_to_mixture_coefficients():
 
     masses = gs.sum(volumes[:, None] * densities, axis=0)
     assert_allclose(masses, mixture_coefficients, atol=2e-3)
+
+
+def test_expectation_with_small_densities():
+    """Check that points with a small density keep their component."""
+    space = PoincareBall(2)
+    data = gs.array([[0.92, 0.0], [-0.92, 0.0], [0.93, 0.0]])
+
+    estimator = RiemannianEM(space, n_gaussians=2)
+    estimator._model = GaussianMixtureModel(
+        space,
+        means=gs.array([[-0.3, 0.0], [0.3, 0.0]]),
+        variances=gs.array([0.5, 0.5]),
+    )
+    estimator.mixture_coefficients_ = gs.array([0.5, 0.5])
+
+    posterior_probabilities = estimator._expectation(data)
+    assert_allclose(
+        posterior_probabilities,
+        gs.array([[0.0, 1.0], [1.0, 0.0], [0.0, 1.0]]),
+        atol=1e-3,
+    )
