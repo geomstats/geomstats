@@ -8,7 +8,6 @@ import logging
 from sklearn.base import BaseEstimator, ClusterMixin
 
 import geomstats.backend as gs
-from geomstats._einsum import scalarvecmul
 from geomstats._logging import warn_max_iterations
 from geomstats.learning._template import TransformerMixin
 from geomstats.learning.frechet_mean import FrechetMean, GeneralFrechetMean, variance
@@ -17,6 +16,7 @@ from geomstats.learning.kmeans import RiemannianKMeans
 logger = logging.getLogger(__name__)
 
 PDF_TOL = 1e-6
+PDF_UNDERFLOW = 1e-300
 SUM_CHECK_PDF = 1e-4
 MIN_VAR_INIT = 1e-3
 
@@ -237,10 +237,7 @@ class GaussianMixtureModel:
 
         distribution_normal = gs.exp(-(distance_to_mean**2) / (2 * variances_units**2))
 
-        zeta_sigma = (2 * gs.pi) ** (2 / 3) * self.variances
-        zeta_sigma = zeta_sigma * gs.exp(
-            (self.variances**2 / 2) * gs.erf(self.variances / gs.sqrt(2))
-        )
+        zeta_sigma = self.space.metric.normalization_factor(self.variances)
 
         result_num = gs.expand_dims(mixture_coefficients, 0)
         result_num = gs.repeat(result_num, len(distribution_normal), axis=0)
@@ -411,13 +408,13 @@ class RiemannianEM(TransformerMixin, ClusterMixin, BaseEstimator):
             )
 
         num_normalized_pdf = gs.einsum("j,...j->...j", self.mixture_coefficients_, pdf)
-        valid_pdf_condition = gs.amin(gs.sum(num_normalized_pdf, -1))
+        underflow = gs.sum(num_normalized_pdf, -1) <= PDF_UNDERFLOW
 
-        if valid_pdf_condition <= PDF_TOL:
-            num_normalized_pdf[gs.sum(num_normalized_pdf, -1) <= PDF_TOL] = 1
+        if gs.any(underflow):
+            num_normalized_pdf[underflow] = 1
 
         sum_pdf = gs.sum(num_normalized_pdf, -1)
-        posterior_probabilities = scalarvecmul(1 / sum_pdf, num_normalized_pdf)
+        posterior_probabilities = num_normalized_pdf / sum_pdf[..., None]
 
         if gs.any(gs.mean(posterior_probabilities)) is None:
             logger.warning(
