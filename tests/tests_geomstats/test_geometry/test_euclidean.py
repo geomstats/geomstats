@@ -10,6 +10,7 @@ from geomstats.geometry.euclidean import (
 )
 from geomstats.geometry.spd_matrices import SPDMatrices
 from geomstats.test.parametrizers import DataBasedParametrizer
+from geomstats.test.test_case import assert_allclose, autodiff_only
 from geomstats.test_cases.geometry.diffeo import DiffeoTestCase
 from geomstats.test_cases.geometry.euclidean import (
     CanonicalEuclideanMetricTestCase,
@@ -61,3 +62,16 @@ class TestCanonicalEuclideanMetric2(
 ):
     space = Euclidean(dim=2)
     testing_data = CanonicalEuclideanMetric2TestData()
+
+
+@autodiff_only
+def test_squared_dist_gradient_at_same_point():
+    """Check the squared distance is differentiable where it vanishes."""
+    space = Euclidean(3)
+    point = gs.array([1.0, -2.0, 0.5])
+
+    _, grad = gs.autodiff.value_and_grad(
+        lambda point_: space.metric.squared_dist(point_, point)
+    )(point)
+
+    assert_allclose(grad, gs.zeros(3))

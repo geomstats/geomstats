@@ -2,13 +2,14 @@ import random
 
 import pytest
 
+import geomstats.backend as gs
 from geomstats.geometry.discrete_curves import DiscreteCurvesStartingAtOrigin
 from geomstats.geometry.euclidean import Euclidean
 from geomstats.geometry.hypersphere import Hypersphere
 from geomstats.geometry.special_euclidean import SpecialEuclidean
 from geomstats.learning.geodesic_regression import GeodesicRegression
 from geomstats.test.parametrizers import DataBasedParametrizer
-from geomstats.test.test_case import autograd_only
+from geomstats.test.test_case import autodiff_only, autograd_only
 from geomstats.test_cases.learning.geodesic_regression import GeodesicRegressionTestCase
 
 from .data.geodesic_regression import GeodesicRegressionTestData
@@ -65,3 +66,24 @@ class TestGeodesicRegressionOnlyAutograd(
     GeodesicRegressionTestCase, metaclass=DataBasedParametrizer
 ):
     testing_data = GeodesicRegressionTestData()
+
+
+@autodiff_only
+def test_riemannian_method_leaves_frechet_initialization():
+    """Check the fit does not stop at the Frechet mean with a null coefficient."""
+    space = Hypersphere(2)
+    intercept = gs.array([1.0, 0.0, 0.0])
+    coef = gs.array([0.0, 1.0, 0.0])
+    X = gs.linspace(-1.0, 1.0, 10)
+    noise = (
+        gs.array([0.0, 0.0, 0.05]) * gs.array([(-1.0) ** k for k in range(10)])[:, None]
+    )
+    y = space.projection(
+        space.metric.exp(gs.einsum("n,i->ni", X, coef), intercept) + noise
+    )
+
+    estimator = GeodesicRegression(
+        space, method="riemannian", initialization="frechet"
+    ).fit(X, y)
+
+    assert estimator.score(X, y) > 0.99

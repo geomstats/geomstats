@@ -249,28 +249,6 @@ class CanonicalEuclideanMetric(EuclideanMetric):
             base_point,
         )
 
-    def squared_norm(self, vector, base_point=None):
-        """Compute the square of the norm of a vector.
-
-        Squared norm of a vector associated to the inner product
-        at the tangent space at a base point.
-
-        Parameters
-        ----------
-        vector : array-like, shape=[..., dim]
-            Vector.
-        base_point : array-like, shape=[..., dim]
-            Base point.
-            Optional, default: None.
-
-        Returns
-        -------
-        sq_norm : array-like, shape=[...,]
-            Squared norm.
-        """
-        sq_norm = gs.linalg.vector_norm(vector, axis=-1) ** 2
-        return repeat_out(self._space.point_ndim, sq_norm, vector, base_point)
-
     def norm(self, vector, base_point=None):
         """Compute norm of a vector.
 

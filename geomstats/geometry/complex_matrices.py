@@ -301,24 +301,6 @@ class ComplexMatricesMetric(FlatMixin, RiemannianMetric):
             self._space.point_ndim, inner_prod, tangent_vec_a, tangent_vec_b, base_point
         )
 
-    def squared_norm(self, vector, base_point=None):
-        """Compute the square of the norm of a vector.
-
-        Parameters
-        ----------
-        vector : array-like, shape=[..., m, n]
-            Vector.
-        base_point : array-like, shape=[..., m, n]
-            Base point.
-
-        Returns
-        -------
-        sq_norm : array-like, shape=[...,]
-            Squared norm.
-        """
-        sq_norm = gs.linalg.matrix_norm(vector) ** 2
-        return repeat_out(self._space.point_ndim, sq_norm, vector, base_point)
-
     def norm(self, vector, base_point=None):
         """Compute the norm of a vector.
 
