@@ -237,10 +237,7 @@ class GaussianMixtureModel:
 
         distribution_normal = gs.exp(-(distance_to_mean**2) / (2 * variances_units**2))
 
-        zeta_sigma = (2 * gs.pi) ** (2 / 3) * self.variances
-        zeta_sigma = zeta_sigma * gs.exp(
-            (self.variances**2 / 2) * gs.erf(self.variances / gs.sqrt(2))
-        )
+        zeta_sigma = self.space.metric.normalization_factor(self.variances)
 
         result_num = gs.expand_dims(mixture_coefficients, 0)
         result_num = gs.repeat(result_num, len(distribution_normal), axis=0)

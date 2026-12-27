@@ -680,14 +680,29 @@ class PoincareBallMetric(CoordinateRiemannianMetric):
             self._space.point_ndim, -gs.array(float(dim * (dim - 1))), base_point
         )
 
+    def _unit_sphere_area(self):
+        r"""Compute the area of the unit sphere of the tangent space.
+
+        It is :math:`2 \pi^{m / 2} / \Gamma(m / 2)`, with :math:`m` the dimension.
+
+        Returns
+        -------
+        area : float
+            Area of the unit sphere.
+        """
+        half_dim = self._space.dim / 2
+        return 2 * math.pi**half_dim / math.gamma(half_dim)
+
     def normalization_factor(self, variances):
-        """Return normalization factor of the Gaussian distribution.
+        r"""Return normalization factor of the Gaussian distribution.
+
+        It is the integral of :math:`\exp(-d(x, \mu)^2 / (2 \sigma^2))` with
+        respect to the Riemannian volume.
 
         Parameters
         ----------
         variances : array-like, shape=[n,]
-            Array of equally distant values of the
-            variance precision time.
+            Array of standard deviations :math:`\sigma`.
 
         Returns
         -------
@@ -736,7 +751,8 @@ class PoincareBallMetric(CoordinateRiemannianMetric):
         norm_func_3 = alternate_neg * norm_func_2
 
         norm_func = (
-            NORMALIZATION_FACTOR_CST
+            self._unit_sphere_area()
+            * NORMALIZATION_FACTOR_CST
             * variances
             * norm_func_3.sum(0)
             * (1 / (2 ** (dim - 1)))
@@ -788,7 +804,9 @@ class PoincareBallMetric(CoordinateRiemannianMetric):
         sigma_repeated = gs.repeat(variances, dim, -1)
         prod_alpha_sigma = gs.einsum("ij,j->ij", sigma_repeated, alpha)
         term_2 = gs.exp((prod_alpha_sigma) ** 2) * (1 + gs.erf(prod_alpha_sigma))
-        term_1 = gs.sqrt(gs.pi / 2.0) * (1.0 / (2 ** (dim - 1)))
+        term_1 = (
+            self._unit_sphere_area() * gs.sqrt(gs.pi / 2.0) * (1.0 / (2 ** (dim - 1)))
+        )
         term_2 = gs.einsum("ij,j->ij", term_2, beta)
         norm_factor = term_1 * variances * gs.sum(term_2, axis=-1, keepdims=True)
         grad_term_1 = 1 / variances
