@@ -1,3 +1,7 @@
+from math import prod
+
+import pytest
+
 import geomstats.backend as gs
 from geomstats.test.parametrizers import DataBasedParametrizer
 from geomstats.test_cases.backend import BackendTestCase
@@ -23,6 +27,32 @@ def test_solve_sylvester_complex():
         x = gs.linalg.solve_sylvester(a, a, q)
 
         assert gs.allclose(gs.matmul(a, x) + gs.matmul(x, a), q)
+
+
+@pytest.mark.parametrize(
+    ("left_shape", "right_shape"),
+    [
+        ((3, 3), (3, 3)),
+        ((2, 1, 4, 3), (1, 3, 3, 2)),
+        ((2, 3), (4, 3, 5)),
+    ],
+)
+def test_matmul_diagonal(left_shape, right_shape):
+    """Match an explicit product for square and rectangular matrices."""
+    left = gs.reshape(gs.arange(prod(left_shape)), left_shape)
+    right = gs.reshape(gs.arange(prod(right_shape)), right_shape)
+    expected = gs.diagonal(gs.matmul(left, right))
+
+    actual = gs.matmul_diagonal(left, right)
+
+    assert actual.shape == expected.shape
+    assert gs.all(actual == expected)
+
+
+def test_matmul_diagonal_rejects_mismatched_inner_dimensions():
+    """The contracted matrix dimensions cannot broadcast."""
+    with pytest.raises(ValueError, match="inner matrix dimensions"):
+        gs.matmul_diagonal(gs.ones((2, 1)), gs.ones((3, 2)))
 
 
 class TestBackend(BackendTestCase, metaclass=DataBasedParametrizer):

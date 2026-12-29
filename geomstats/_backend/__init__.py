@@ -104,6 +104,7 @@ BACKEND_ATTRIBUTES = {
         "logical_and",
         "logical_or",
         "matmul",
+        "matmul_diagonal",
         "matrix_transpose",
         "matvec",
         "maximum",
