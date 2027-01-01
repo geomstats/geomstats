@@ -171,7 +171,7 @@ class WrappedGaussianProcess(MultiOutputMixin, RegressorMixin, BaseEstimator):
         base_points = self.prior(X)
         tangent_means = gs.reshape(
             tangent_means,
-            (X.shape[0], *self.space.shape),
+            (tangent_means.shape[0], *self.space.shape),
         )
         y_mean = self.space.metric.exp(tangent_means, base_point=base_points)
 
@@ -230,7 +230,7 @@ class WrappedGaussianProcess(MultiOutputMixin, RegressorMixin, BaseEstimator):
         )
 
         y_samples = gs.reshape(
-            flat_y_samples, (X.shape[0], n_samples, *self.space.shape)
+            flat_y_samples, (tangent_samples.shape[0], n_samples, *self.space.shape)
         )
 
         if gs.ndim(tangent_samples) > 2:
