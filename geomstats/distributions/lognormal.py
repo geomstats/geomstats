@@ -58,7 +58,7 @@ class LogNormalSPD:
                 gs.zeros(self.space.dim), self.cov, n_samples
             )
             mean_half = powermh(self.mean, 0.5)
-            _samples = MatrixOperations.mul(mean_half, samples_sym, mean_half)
+            return MatrixOperations.mul(mean_half, expmh(samples_sym), mean_half)
 
         return expmh(_samples)
 
@@ -103,7 +103,7 @@ class LogNormal:
            Distribution.
 
         b) AffineInvariant Metric : X is distributed as LogNormal(mean, cov)
-           if exp(mean^{1/2}.X.mean^{1/2}) is distributed as Normal(0, cov)
+           if log(mean^{-1/2}.X.mean^{-1/2}) is distributed as Normal(0, cov)
 
     Parameters
     ----------
