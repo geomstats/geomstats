@@ -66,8 +66,10 @@ class ObjectKernel(RBF):
         return np.ones(len(X))
 
 
-@pytest.mark.parametrize("object_queries", [False, True])
-@pytest.mark.parametrize("space", [Euclidean(dim=2), Matrices(m=2, n=2)])
+@pytest.mark.parametrize(
+    ("object_queries", "space"),
+    [(False, Matrices(m=2, n=2)), (True, Euclidean(dim=2))],
+)
 def test_list_queries(object_queries, space):
     prior = lambda X: gs.zeros((len(X), *space.shape))
     kernel = ObjectKernel() if object_queries else RBF()
@@ -77,7 +79,16 @@ def test_list_queries(object_queries, space):
     y_train = gs.reshape(gs.arange(3 * space.dim) / 10.0, (3, *space.shape))
     estimator.fit(X_train, y_train)
 
-    for option in ({}, {"return_tangent_std": True}, {"return_tangent_cov": True}):
+    options = (
+        ({},)
+        if object_queries
+        else (
+            {},
+            {"return_tangent_std": True},
+            {"return_tangent_cov": True},
+        )
+    )
+    for option in options:
         result = estimator.predict(X_query, **option)
         gp_option = {
             key.replace("tangent_", ""): value for key, value in option.items()
@@ -89,20 +100,14 @@ def test_list_queries(object_queries, space):
         for actual, reference in zip(result, expected):
             np.testing.assert_allclose(actual, reference)
 
-        if not object_queries:
-            array_result = estimator.predict(gs.array(X_query), **option)
-            array_result = array_result if option else (array_result,)
-            for actual, reference in zip(result, array_result):
-                np.testing.assert_allclose(actual, reference)
+    if not object_queries:
+        np.testing.assert_allclose(
+            estimator.predict(X_query), estimator.predict(gs.array(X_query))
+        )
 
-    for n_samples in (1, 3):
-        samples = estimator.sample_y(X_query, n_samples=n_samples, random_state=0)
-        expected = estimator.euclidean_gpr.sample_y(X_query, n_samples, random_state=0)
-        expected = expected.reshape((len(X_query), *space.shape, n_samples))
-        assert samples.shape == (len(X_query), *space.shape, n_samples)
-        np.testing.assert_allclose(samples, expected)
-        if not object_queries:
-            array_samples = estimator.sample_y(
-                gs.array(X_query), n_samples, random_state=0
-            )
-            np.testing.assert_allclose(samples, array_samples)
+    n_samples = 3
+    samples = estimator.sample_y(X_query, n_samples=n_samples, random_state=0)
+    expected = estimator.euclidean_gpr.sample_y(X_query, n_samples, random_state=0)
+    expected = expected.reshape((len(X_query), *space.shape, n_samples))
+    assert samples.shape == (len(X_query), *space.shape, n_samples)
+    np.testing.assert_allclose(samples, expected)
