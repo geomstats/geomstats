@@ -37,3 +37,16 @@ def distributions(request):
 @pytest.mark.usefixtures("distributions")
 class TestLogNormal(LogNormalTestCase, metaclass=DataBasedParametrizer):
     testing_data = LogNormalTestData()
+
+
+def test_lognormal_spd_affine_invariant_centered_at_mean():
+    space = SPDMatrices(n=3)
+    mean = 2.0 * gs.eye(3)
+    samples = LogNormal(space, mean, gs.zeros((6, 6))).sample(5)
+    assert gs.allclose(samples, gs.broadcast_to(mean, samples.shape))
+
+    mean_non_id = gs.array([[3.0, 0.5, 0.2], [0.5, 2.0, -0.3], [0.2, -0.3, 1.5]])
+    gs.random.seed(42)
+    sample_set = LogNormal(space, mean_non_id, 0.05 * gs.eye(6)).sample(500)
+    estimate = FrechetMean(space).fit(sample_set).estimate_
+    assert space.metric.dist(estimate, mean_non_id) < 0.1
